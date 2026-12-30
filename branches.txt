@@ -1,0 +1,7 @@
+# Local branches merged (in order) onto upstream/master to make the "combined" worktree.
+# Stacked branches can all be listed; ancestors already merged are skipped.
+editor-3d-move
+editor-rotation-glitch
+editor-gk-spawning
+editor-selected-entity
+unlock-launch-params

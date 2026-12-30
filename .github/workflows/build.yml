@@ -1,0 +1,151 @@
+name: Build combined SDK
+run-name: Combined build${{ inputs.debug && ' (with Debug)' || '' }}
+
+on:
+    workflow_dispatch:
+        inputs:
+            debug:
+                description: Also publish a Debug build
+                type: boolean
+                default: false
+
+permissions:
+    contents: read
+
+concurrency:
+    group: combined
+
+jobs:
+    build:
+        name: Assemble and build
+        runs-on: windows-latest
+        timeout-minutes: 150
+
+        steps:
+            -   name: Checkout
+                uses: actions/checkout@v4
+                with:
+                    persist-credentials: false
+
+            # Kept outside the workspace because long paths break some vcpkg ports.
+            -   name: Merge branches onto upstream master
+                shell: bash
+                run: |
+                    a_dir=$(dirname "$(cygpath -u "$RUNNER_WORKSPACE")")
+                    ./assemble.sh "$a_dir/sdk" notes.md
+                    git -C "$a_dir/sdk" submodule update --init --recursive --depth 1
+                    echo "SDK_DIR=$(cygpath -w "$a_dir/sdk")" >>"$GITHUB_ENV"
+                    echo "VCPKG_CACHE=$(cygpath -w "$a_dir/vcpkg-cache")" >>"$GITHUB_ENV"
+                    mkdir -p "$a_dir/vcpkg-cache" _artifacts
+                    git -C "$a_dir/sdk" archive --format=zip -o "$PWD/_artifacts/ZHMModSDK-Combined-Source.zip" HEAD
+                    deps=$(git -C "$a_dir/sdk" rev-parse HEAD:vcpkg.json HEAD:cmake/vcpkg-overlays HEAD:External/vcpkg | sha256sum | cut -c1-16)
+                    echo "VCPKG_KEY=vcpkg-$ImageOS-$ImageVersion-$deps" >>"$GITHUB_ENV"
+                    cat notes.md >>"$GITHUB_STEP_SUMMARY"
+
+            -   name: Get latest CMake and ninja
+                uses: lukka/get-cmake@latest
+
+            -   name: Install Rust nightly toolchain
+                uses: dtolnay/rust-toolchain@nightly
+                with:
+                    components: rust-src
+
+            -   name: Setup VS environment
+                uses: ilammy/msvc-dev-cmd@v1
+                with:
+                    arch: x64
+
+            -   name: Restore vcpkg packages
+                id: vcpkg-cache
+                uses: actions/cache/restore@v4
+                with:
+                    path: ${{ env.VCPKG_CACHE }}
+                    key: ${{ env.VCPKG_KEY }}
+                    restore-keys: vcpkg-
+
+            -   name: Build Release
+                working-directory: ${{ env.SDK_DIR }}
+                env:
+                    VCPKG_BINARY_SOURCES: clear;files,${{ env.VCPKG_CACHE }},readwrite
+                run: |
+                    cmake --preset x64-Release .
+                    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+                    cmake --build _build/x64-Release --parallel
+                    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+                    cmake --install _build/x64-Release
+
+            -   name: Save vcpkg packages
+                if: ${{ !cancelled() && steps.vcpkg-cache.outcome == 'success' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+                continue-on-error: true
+                uses: actions/cache/save@v4
+                with:
+                    path: ${{ env.VCPKG_CACHE }}
+                    key: ${{ env.VCPKG_KEY }}
+
+            -   name: Build Debug
+                if: inputs.debug
+                working-directory: ${{ env.SDK_DIR }}
+                env:
+                    VCPKG_BINARY_SOURCES: clear;files,${{ env.VCPKG_CACHE }},read
+                run: |
+                    cmake --preset x64-Debug .
+                    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+                    cmake --build _build/x64-Debug --parallel
+                    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+                    cmake --install _build/x64-Debug
+
+            -   name: Package
+                env:
+                    WITH_DEBUG: ${{ inputs.debug }}
+                run: |
+                    $ErrorActionPreference = 'Stop'
+                    function New-Dist($Preset, $Dist) {
+                        New-Item -ItemType Directory $Dist | Out-Null
+                        Copy-Item "$env:SDK_DIR/_install/$Preset/bin/*" -Destination $Dist -Recurse
+                        Copy-Item "$env:SDK_DIR/_install/$Preset/licenses" -Destination $Dist -Recurse
+                        Copy-Item "$env:SDK_DIR/LICENSE" -Destination $Dist
+                        if (-not (Test-Path "$Dist/ZHMModSDK.dll")) { throw "$Dist has no ZHMModSDK.dll" }
+                    }
+
+                    New-Dist x64-Release _release
+                    New-Item -ItemType Directory _pdbs | Out-Null
+                    Get-ChildItem _release -Filter *.pdb -Recurse | Move-Item -Destination _pdbs
+                    Compress-Archive _release/* _artifacts/ZHMModSDK-Combined-Release.zip
+                    Compress-Archive _pdbs/* _artifacts/ZHMModSDK-Combined-Release-PDBs.zip
+
+                    if ($env:WITH_DEBUG -eq 'true') {
+                        New-Dist x64-Debug _debug
+                        Compress-Archive _debug/* _artifacts/ZHMModSDK-Combined-Debug.zip
+                    }
+                    Copy-Item notes.md _artifacts/
+
+            -   name: Upload build
+                uses: actions/upload-artifact@v4
+                with:
+                    name: combined
+                    path: _artifacts/*
+                    compression-level: 0
+                    retention-days: 14
+                    if-no-files-found: error
+
+    publish:
+        name: Publish release
+        needs: build
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+
+        steps:
+            -   name: Download build
+                uses: actions/download-artifact@v4
+                with:
+                    name: combined
+
+            -   name: Create release
+                env:
+                    GH_TOKEN: ${{ github.token }}
+                    GH_REPO: ${{ github.repository }}
+                run: |
+                    version=$(date -u +%Y.%m.%d).$GITHUB_RUN_NUMBER
+                    gh release create "combined-$version" --target "$GITHUB_SHA" \
+                        --title "Combined $version" --notes-file notes.md ./*.zip
