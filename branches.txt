@@ -1,8 +1,12 @@
 # Local branches merged (in order) onto upstream/master to make the "combined" worktree.
 # Stacked branches can all be listed; ancestors already merged are skipped.
+# "owner:branch" is a branch on that owner's ZHMModSDK repo.
 editor-3d-move
 editor-rotation-glitch
 editor-gk-spawning
 editor-selected-entity
 unlock-launch-params
 editor-client-actions
+OrfeasZ:feature/current-animations-viewer
+OrfeasZ:feature/voxel-space-visualization
+dbierek:Move-outfit-parts-in-editor

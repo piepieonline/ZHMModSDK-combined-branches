@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Usage: update.sh
-# Copies the local branch list and the saved conflict resolutions it needs, by test-merging what's pushed to the fork.
+# Copies the local branch list, its patches and the saved conflict resolutions it needs, by test-merging what's pushed to the fork.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 sdk=$(cd "$root/../ZHMModSDK" && pwd)
 local_list=$root/../ZHMModSDK-Worktrees/combined-branches.txt
+export PATCHES_DIR=$root/../ZHMModSDK-Worktrees/combined-patches
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -35,6 +36,10 @@ cp "$local_list" "$root/branches.txt"
 rm -rf "$root/resolutions"
 cp -r "$tmp/used" "$root/resolutions"
 touch "$root/resolutions/.gitkeep"
+rm -rf "$root/patches"
+if [[ -d $PATCHES_DIR ]]; then
+    cp -r "$PATCHES_DIR" "$root/patches"
+fi
 
 git -C "$root" status --short
 echo "Review and commit the changes, then push."

@@ -19,7 +19,7 @@ Go to **Actions → Build combined SDK → Run workflow**. It merges the branche
 
 ## Changing branches or fixing a conflict
 
-1. Push the branches to the fork. Only pushed commits are used.
-2. In `ZHMModSDK-Worktrees`, edit `combined-branches.txt` if needed, run `assemble-combined.sh` and resolve any conflict.
-3. Run `./update.sh` here. It test-merges the pushed branches and copies the list and the resolutions they need.
+1. Push the branches to the fork. Only pushed commits are used. Branches in someone else's repo are listed as `owner:branch` and don't need to be on the fork.
+2. In `ZHMModSDK-Worktrees`, edit `combined-branches.txt` if needed, run `assemble-combined.sh` and resolve any conflict. A fix needed in a file that doesn't conflict goes in `combined-patches/<branch>.patch`.
+3. Run `./update.sh` here. It test-merges the pushed branches and copies the list, the patches and the resolutions they need.
 4. Commit and push.

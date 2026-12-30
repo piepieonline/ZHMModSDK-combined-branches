@@ -7,6 +7,7 @@ target=${1:?usage: assemble.sh <target-dir> <notes-file>}
 notes=$(realpath -m "${2:?usage: assemble.sh <target-dir> <notes-file>}")
 list=${BRANCHES_FILE:-$root/branches.txt}
 resolutions=${RESOLUTIONS_DIR:-$root/resolutions}
+patches=${PATCHES_DIR:-$root/patches}
 upstream_repo=OrfeasZ/ZHMModSDK
 fork_repo=piepieonline/ZHMModSDK
 
@@ -51,8 +52,17 @@ base=$(git rev-parse HEAD)
 while read -r -u 3 line || [[ -n $line ]]; do
     branch=$(tr -d '[:space:]' <<<"${line%%#*}")
     [[ -n $branch ]] || continue
-    ref=refs/remotes/fork/$branch
-    tip=$(git rev-parse -q --verify "$ref") || fail "Branch $branch doesn't exist on $fork_repo"
+    repo=$fork_repo
+    name=$branch
+    if [[ $branch == *:* ]]; then
+        repo=${branch%%:*}/ZHMModSDK
+        name=${branch#*:}
+        git fetch -q "https://github.com/$repo.git" "+refs/heads/$name:refs/external/$repo/$name" || fail "Couldn't fetch $name from $repo"
+        ref=refs/external/$repo/$name
+    else
+        ref=refs/remotes/fork/$branch
+    fi
+    tip=$(git rev-parse -q --verify "$ref") || fail "Branch $name doesn't exist on $repo"
 
     if git merge-base --is-ancestor "$tip" "$base"; then
         echo "::notice::$branch is already in upstream, remove it from branches.txt"
@@ -67,7 +77,14 @@ while read -r -u 3 line || [[ -n $line ]]; do
         echo "== Saved resolutions applied for $branch"
         git commit -q --no-edit
     fi
-    echo "| [$branch](https://github.com/$fork_repo/tree/$branch) | [\`${tip:0:8}\`](https://github.com/$fork_repo/commit/$tip) |" >>"$notes"
+
+    patch=$patches/${branch//[:\/]/-}.patch
+    if [[ -f $patch ]]; then
+        git apply --index "$patch" || fail "The patch for $branch doesn't apply"
+        git commit -q --amend --no-edit
+        echo "== Patched $branch"
+    fi
+    echo "| [$branch](https://github.com/$repo/tree/$name) | [\`${tip:0:8}\`](https://github.com/$repo/commit/$tip) |" >>"$notes"
 done 3<"$list"
 
 # Otherwise crashes in these builds are reported to upstream as if they were official releases.

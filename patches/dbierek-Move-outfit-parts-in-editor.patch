@@ -1,0 +1,26 @@
+diff --git a/Mods/Editor/Src/Components/BodyParts.cpp b/Mods/Editor/Src/Components/BodyParts.cpp
+index 6e5b12e5..03b733be 100644
+--- a/Mods/Editor/Src/Components/BodyParts.cpp
++++ b/Mods/Editor/Src/Components/BodyParts.cpp
+@@ -603,9 +603,11 @@ void Editor::SetBodyPartTransformInternal(
+                 .NewTransform = GetBodyPartLocalTransform(p_BodyPart),
+                 .IsRelative = true,
+             },
+-            .ClientId = p_ClientId,
+         });
+     }
++    else if (p_Mode == ChangeMode::External) {
++        DropTransformHistory(p_Entity);
++    }
+ 
+     const SMatrix s_NewTransform = GetBodyPartLocalTransform(p_BodyPart);
+ 
+@@ -661,7 +663,7 @@ bool Editor::SetBodyPartProperty(
+ 
+     // GlacierKit sends back every change it receives, which must not end up in the history.
+     if (!IsSameScale(s_OldTransform, s_Transform) || !IsSamePlacement(s_OldTransform, s_Transform)) {
+-        SetBodyPartTransformInternal(p_Entity, *s_BodyPart, s_Transform, true, p_ClientId, ChangeMode::Commit);
++        SetBodyPartTransformInternal(p_Entity, *s_BodyPart, s_Transform, true, p_ClientId, ChangeMode::External);
+     }
+ 
+     return true;
