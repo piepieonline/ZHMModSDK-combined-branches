@@ -64,7 +64,7 @@ private:
 private:
     void DrawOptions(bool p_HasFocus);
     void DrawPositionBox(bool p_HasFocus);
-    void DrawCurrentAnimationsWindow();
+    void DrawAnimationsWindow();
 
     void DrawReasoningGrid(IRenderer* p_Renderer);
     void DrawSoundConnectors(IRenderer* p_Renderer, float p_Alpha);
@@ -140,7 +140,7 @@ private:
 private:
     bool m_ShowDebugWindow = false;
     bool m_ShowPositionsWindow = false;
-    bool m_ShowCurrentAnimationsWindow = false;
+    bool m_ShowAnimationsWindow = false;
 
     bool m_RenderPlayerHealth = false;
     bool m_RenderPlayerOutfitHitPoints = false;
@@ -186,12 +186,36 @@ private:
 
     using AnimationMap = std::unordered_map<uint32_t, PlayingAnimation>;
 
+    struct AnimationRecord {
+        double m_Time;
+        bool m_Started;
+        std::string m_NodeIDs;
+        std::string m_Name;
+        uint64_t m_Hash;
+        double m_BoneContribution;
+    };
+
+    struct AnimationLog {
+        bool m_Enabled = false;
+        double m_StartedAt = 0.0;
+        std::map<uint64_t, AnimationRecord> m_ActiveRecords;
+        std::vector<AnimationRecord> m_Records;
+    };
+
+    std::unordered_map<uint64_t, AnimationLog> m_AnimationLogs;
+
     std::atomic<uint64_t> m_AnimationTraceOrder = 0;
     std::unordered_map<MR::Network*, std::vector<AnimationTraceEvent>> m_CurrentAnimationTrace;
     std::unordered_map<MR::Network*, std::vector<AnimationTraceEvent>> m_DisplayedAnimationTrace;
     std::unordered_map<MR::Network*, AnimationMap> m_CurrentAnimations;
     std::unordered_map<MR::Network*, AnimationMap> m_DisplayedAnimations;
     std::mutex m_AnimationsMutex;
+
+    MR::Network* m_LastCompleteAnimationNetwork = nullptr;
+    uint64_t m_LastCompleteAnimationActorID = 0;
+    AnimationMap m_LastCompleteAnimations;
+    std::map<uint32_t, double> m_LastCompleteContributors;
+    double m_LastCompleteAnimationTime = -1.0;
 
     bool m_DrawVoxelSpaces = false;
     VoxelSpaceDrawOptions m_VoxelSpaceDrawOptions;
