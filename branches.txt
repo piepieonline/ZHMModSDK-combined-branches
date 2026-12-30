@@ -5,3 +5,4 @@ editor-rotation-glitch
 editor-gk-spawning
 editor-selected-entity
 unlock-launch-params
+editor-client-actions
